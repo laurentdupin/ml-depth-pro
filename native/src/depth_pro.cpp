@@ -182,7 +182,8 @@ depth_pro_status DEPTH_PRO_CALL depth_pro_create_vulkan(
                 *result->model, *result->vulkan);
         result->operators =
             std::make_unique<depth_pro_native::VulkanOperators>(
-                *result->vulkan);
+                *result->vulkan,
+                result->gpu_model->uses_half_arithmetic());
         *context = result.release();
     });
 #endif

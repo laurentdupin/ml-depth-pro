@@ -91,9 +91,6 @@ GpuEncoderOutput encoder_gpu(
         ? VulkanBuffer{}
         : context.create_device_buffer(token_bytes * 3);
     VulkanBuffer& qkv = alias_qkv ? hidden : qkv_storage;
-    VulkanBuffer scores = context.create_device_buffer(
-        std::uint64_t(batches) * heads * tokens * tokens *
-        sizeof(float));
 
     context.batch([&] {
         operators.prepare_tokens16(
@@ -191,7 +188,7 @@ GpuEncoderOutput encoder_gpu(
                 base + "attn.qkv.weight", base + "attn.qkv.bias",
                 rows, embedding, embedding * 3);
             operators.attention_head64(
-                branch, qkv, tokens, heads, &scores, false, batches);
+                branch, qkv, tokens, heads, batches);
             linear_model(model, operators, normalized, branch,
                 base + "attn.proj.weight", base + "attn.proj.bias",
                 rows, embedding, embedding);

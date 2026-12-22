@@ -107,7 +107,8 @@ public:
         const std::string& path, float forced_fov, std::uint32_t index)
         : model_(path), context_(index), gpu_model_(
               model_, context_, !(forced_fov > 0.0f && forced_fov < 180.0f)),
-          operators_(context_), io_(context_),
+          operators_(context_, gpu_model_.uses_half_arithmetic()),
+          io_(context_),
           zero_(context_.create_device_buffer(1024u * sizeof(float))),
           forced_fov_degrees_(forced_fov)
 #if defined(_WIN32)
@@ -204,38 +205,34 @@ public:
                 reinterpret_cast<void*>(request.wait_fence_handle),
                 request.wait_fence_value);
             VulkanSemaphore signal=context_.import_d3d12_fence(reinterpret_cast<void*>(request.signal_fence_handle),request.signal_fence_value);
-            context_.begin_deferred_sequence(std::move(wait));
-            VulkanSubmission submission;
-            try {
-                context_.batch([&] {
+            VulkanSubmission submission = context_.sequence_async(
+                std::move(wait), std::move(signal), [&] {
                     context_.acquire_external_image(
                         input, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                         VK_ACCESS_SHADER_READ_BIT);
                     context_.acquire_external_image(
                         output, VK_IMAGE_LAYOUT_GENERAL,
                         VK_ACCESS_SHADER_WRITE_BIT);
-                });
-                VulkanBuffer x0 = context_.create_device_buffer(
-                    std::uint64_t(3) * 1536 * 1536 * sizeof(float));
-                VulkanBuffer x1 = context_.create_device_buffer(
-                    std::uint64_t(3) * 768 * 768 * sizeof(float));
-                VulkanBuffer x2 = context_.create_device_buffer(
-                    std::uint64_t(3) * 384 * 384 * sizeof(float));
-                io_.preprocess_x0(x0, input);
-                operators_.bilinear_half_pixel(
-                    x1, x0, 1536, 1536, 768, 768, 3);
-                operators_.bilinear_half_pixel(
-                    x2, x0, 1536, 1536, 384, 384, 3);
-                VulkanBuffer patches = context_.create_device_buffer(
-                    std::uint64_t(35) * 3 * 384 * 384 * sizeof(float));
-                io_.assemble_pyramid(patches, x0, x1, x2);
-                const VulkanBuffer* forced =
-                    forced_fov_.handle() != VK_NULL_HANDLE ?
-                        &forced_fov_ : nullptr;
-                GpuDeviceInferenceOutput inference = infer_gpu_device(
-                    context_, gpu_model_, operators_, patches, x2, zero_,
-                    forced, request.width, request.height);
-                context_.batch([&] {
+                    VulkanBuffer x0 = context_.create_device_buffer(
+                        std::uint64_t(3) * 1536 * 1536 * sizeof(float));
+                    VulkanBuffer x1 = context_.create_device_buffer(
+                        std::uint64_t(3) * 768 * 768 * sizeof(float));
+                    VulkanBuffer x2 = context_.create_device_buffer(
+                        std::uint64_t(3) * 384 * 384 * sizeof(float));
+                    io_.preprocess_x0(x0, input);
+                    operators_.bilinear_half_pixel(
+                        x1, x0, 1536, 1536, 768, 768, 3);
+                    operators_.bilinear_half_pixel(
+                        x2, x0, 1536, 1536, 384, 384, 3);
+                    VulkanBuffer patches = context_.create_device_buffer(
+                        std::uint64_t(35) * 3 * 384 * 384 * sizeof(float));
+                    io_.assemble_pyramid(patches, x0, x1, x2);
+                    const VulkanBuffer* forced =
+                        forced_fov_.handle() != VK_NULL_HANDLE ?
+                            &forced_fov_ : nullptr;
+                    GpuDeviceInferenceOutput inference = infer_gpu_device(
+                        context_, gpu_model_, operators_, patches, x2, zero_,
+                        forced, request.width, request.height);
                     io_.write_depth(output, inference.depth);
                     context_.release_external_image(
                         input, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -244,12 +241,6 @@ public:
                         output, VK_IMAGE_LAYOUT_GENERAL,
                         VK_ACCESS_SHADER_WRITE_BIT);
                 });
-                submission =
-                    context_.end_deferred_sequence(std::move(signal));
-            } catch (...) {
-                context_.cancel_deferred_sequence();
-                throw;
-            }
             return std::make_shared<ExternalJobImpl>(
                 shared_from_this(), std::move(submission), lifetime_);
         } catch (...) { throw; }

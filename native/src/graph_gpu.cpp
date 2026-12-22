@@ -148,7 +148,9 @@ Feature conv(
     const std::string& weight_name,
     const std::string& bias_name,
     std::uint32_t stride,
-    std::uint32_t padding) {
+    std::uint32_t padding,
+    std::uint32_t activation = 0,
+    const VulkanBuffer* addend = nullptr) {
     const GpuTensor& shape = model.tensor(weight_name);
     if (shape.rank != 4 || shape.dimensions[1] != input.channels) {
         throw std::runtime_error("GPU convolution shape mismatch: " + weight_name);
@@ -172,8 +174,8 @@ Feature conv(
         output.buffer, input.buffer, weight(model, weight_name),
         bias_name.empty() ? zero : value(model, bias_name),
         input.width, input.height, input.channels, output_channels,
-        kernel, stride, padding, !bias_name.empty(), true,
-        half_weight);
+        kernel, stride, padding, !bias_name.empty(),
+        half_weight, 1, activation, addend);
     return output;
 }
 
@@ -209,13 +211,6 @@ Feature deconv(
     return output;
 }
 
-void relu(VulkanOperators& operators, Feature& feature) {
-    operators.relu(
-        feature.buffer, feature.buffer,
-        static_cast<std::uint32_t>(
-            elements(feature.channels, feature.height, feature.width)));
-}
-
 Feature residual(
     VulkanContext& context,
     GpuModel& model,
@@ -223,27 +218,13 @@ Feature residual(
     const VulkanBuffer& zero,
     const Feature& input,
     const std::string& base) {
-    Feature branch{
-        context.create_device_buffer(
-            elements(input.channels, input.height, input.width) *
-            sizeof(float)),
-        input.channels, input.height, input.width};
-    operators.relu(
-        branch.buffer, input.buffer,
-        static_cast<std::uint32_t>(
-            elements(input.channels, input.height, input.width)));
-    branch = conv(
-        context, model, operators, zero, branch,
-        base + ".1.weight", base + ".1.bias", 1, 1);
-    relu(operators, branch);
-    branch = conv(
-        context, model, operators, zero, branch,
-        base + ".3.weight", base + ".3.bias", 1, 1);
-    operators.add(
-        branch.buffer, branch.buffer, input.buffer,
-        static_cast<std::uint32_t>(
-            elements(input.channels, input.height, input.width)));
-    return branch;
+    const Feature first = conv(
+        context, model, operators, zero, input,
+        base + ".1.weight", base + ".1.bias", 1, 1,
+        ConvolutionKernels::input_relu | ConvolutionKernels::output_relu);
+    return conv(
+        context, model, operators, zero, first,
+        base + ".3.weight", base + ".3.bias", 1, 1, 0, &input.buffer);
 }
 
 Feature fusion(
@@ -504,12 +485,12 @@ GpuDeviceInferenceOutput infer_gpu_device(
         "head.1.weight", "head.1.bias");
     path = conv(
         context, model, operators, zero, path,
-        "head.2.weight", "head.2.bias", 1, 1);
-    relu(operators, path);
+        "head.2.weight", "head.2.bias", 1, 1,
+        ConvolutionKernels::output_relu);
     path = conv(
         context, model, operators, zero, path,
-        "head.4.weight", "head.4.bias", 1, 0);
-    relu(operators, path);
+        "head.4.weight", "head.4.bias", 1, 0,
+        ConvolutionKernels::output_relu);
 
     Feature fov;
     if (forced_fov != nullptr) {
@@ -532,19 +513,19 @@ GpuDeviceInferenceOutput infer_gpu_device(
     fov = conv(
         context, model, operators, zero, lowres,
         "fov.downsample.0.weight",
-        "fov.downsample.0.bias", 2, 1);
-    relu(operators, fov);
+        "fov.downsample.0.bias", 2, 1,
+        ConvolutionKernels::output_relu);
     operators.add(
         fov.buffer, fov.buffer, fov_tokens.buffer,
         static_cast<std::uint32_t>(elements(128, 24, 24)));
     fov = conv(
         context, model, operators, zero, fov,
-        "fov.head.0.weight", "fov.head.0.bias", 2, 1);
-    relu(operators, fov);
+        "fov.head.0.weight", "fov.head.0.bias", 2, 1,
+        ConvolutionKernels::output_relu);
     fov = conv(
         context, model, operators, zero, fov,
-        "fov.head.2.weight", "fov.head.2.bias", 2, 1);
-    relu(operators, fov);
+        "fov.head.2.weight", "fov.head.2.bias", 2, 1,
+        ConvolutionKernels::output_relu);
     fov = conv(
         context, model, operators, zero, fov,
         "fov.head.4.weight", "fov.head.4.bias", 1, 0);

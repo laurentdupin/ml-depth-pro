@@ -28,6 +28,8 @@ public:
 
     const GpuTensor& tensor(std::string_view name) const;
     bool uses_half_weights() const { return uses_half_weights_; }
+    // FP32 requests keep 32-bit arithmetic on the half weights of the file.
+    bool uses_half_arithmetic() const { return uses_half_arithmetic_; }
     bool uses_int8_weights() const { return uses_int8_weights_; }
     std::size_t tensor_count() const { return tensors_.size(); }
     bool linear_tuned() const { return linear_tuned_; }
@@ -49,6 +51,7 @@ public:
 private:
     std::unordered_map<std::string_view, GpuTensor> tensors_;
     bool uses_half_weights_ = false;
+    bool uses_half_arithmetic_ = false;
     bool uses_int8_weights_ = false;
     bool linear_tuned_ = false;
     bool linear_block16_ = false;

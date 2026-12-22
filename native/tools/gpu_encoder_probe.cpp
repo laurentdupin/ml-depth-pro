@@ -168,11 +168,8 @@ int main(int argc, char** argv) {
             "qkv");
         depth_pro_native::VulkanBuffer attended =
             context.create_device_buffer(count * sizeof(float));
-        depth_pro_native::VulkanBuffer scores =
-            context.create_device_buffer(
-                std::uint64_t(16) * 577 * 577 * sizeof(float));
         operators.attention_head64(
-            attended, qkv, 577, 16, &scores, false);
+            attended, qkv, 577, 16);
         depth_pro_native::VulkanBuffer projected =
             context.create_device_buffer(count * sizeof(float));
         operators.linear(

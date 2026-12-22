@@ -14,7 +14,6 @@ GpuIo::GpuIo(VulkanContext& context)
           dpro_preprocess_texture_spv, dpro_preprocess_texture_spv_size,
           {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
            VK_DESCRIPTOR_TYPE_STORAGE_BUFFER},
-          {VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT},
           2u * sizeof(std::uint32_t))),
       assemble_(context.create_pipeline(
           dpro_pyramid_patches_spv, dpro_pyramid_patches_spv_size,
@@ -23,7 +22,6 @@ GpuIo::GpuIo(VulkanContext& context)
           dpro_write_depth_image_spv, dpro_write_depth_image_spv_size,
           {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
            VK_DESCRIPTOR_TYPE_STORAGE_BUFFER},
-          {VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT},
           2u * sizeof(std::uint32_t))) {
     preprocess_.set_debug_name("depth_pro_preprocess_texture");
     assemble_.set_debug_name("depth_pro_pyramid_patches");

@@ -30,7 +30,7 @@ GpuModel::GpuModel(
     bool load_fov_weights) {
     const auto precision = inferbridge::native::require_supported_precision(
         inferbridge::native::requested_precision(),
-        {context.supports_float16(), context.supports_packed_int8_dot()},
+        {true, context.supports_packed_int8_dot()},
         context.supports_float16() ? inferbridge::native::Precision::fp16
                                    : inferbridge::native::Precision::fp32);
     // DPROFMOD stores every source tensor as FP16. Expanding large weights to
@@ -41,6 +41,8 @@ GpuModel::GpuModel(
     uses_half_weights_ = precision != inferbridge::native::Precision::int8 &&
         !inferbridge::native_harness::environment_flag_enabled(
             "DPRO_DISABLE_NATIVE_WEIGHT_STORAGE");
+    uses_half_arithmetic_ =
+        precision != inferbridge::native::Precision::fp32;
     uses_int8_weights_ = precision == inferbridge::native::Precision::int8;
     tensors_.reserve(model.tensor_count());
     std::uint64_t uploaded_bytes = 0u;
